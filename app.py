@@ -90,6 +90,7 @@ def create_app(test_config=None):
 
     @app.before_request
     def request_security():
+        session.setdefault("csrf_token", secrets.token_urlsafe(32))
         if request.method == "POST":
             token = session.get("csrf_token")
             if not token or not secrets.compare_digest(token, request.form.get("csrf_token", "")):
@@ -321,3 +322,6 @@ def create_app(test_config=None):
     return app
 
 app = create_app()
+
+
+
