@@ -24,7 +24,7 @@ Open http://127.0.0.1:5000. Create a staff account with `--role staff`; students
 - Role-based access: students only see their own requests; staff manage cases; admins manage accounts and all cases.
 - Passwords use Werkzeug's scrypt hash. Sensitive descriptions and staff notes use Fernet authenticated encryption at rest.
 - CSRF token validation on every POST, server-side validation, parameterized SQLite queries, secure cookie settings, login throttling, and append-only audit events.
-- Staff notes are never included in student views. Closed cases can be reopened by staff; records are retained for audit and not physically deleted.
+- Staff notes are never included in student views. Closed cases can be reopened by staff. Staff can archive cases to hide them from students while preserving the record for audit; administrators can permanently delete case content after typing `DELETE`, retaining a content-free deletion event.
 - SQLite foreign keys, WAL, and transaction boundaries support data integrity. Restrict database, key, and backup file permissions.
 
 ## Commands
@@ -37,7 +37,7 @@ Run `python -m unittest discover -s tests -v`. Tests cover authentication, autho
 
 ## Project evidence
 
-See `docs/requirements-and-threat-model.md` for requirements, data classification, trust boundaries, STRIDE mapping, and control rationale; `docs/evaluation.md` for residual risks and tradeoffs; and `docs/test-plan.md` for test evidence and deployment checks.
+See `docs/requirements-and-threat-model.md` for requirements, data classification, trust boundaries, STRIDE mapping, and control rationale; `docs/evaluation.md` for residual risks and tradeoffs; `docs/test-plan.md` for test coverage and deployment checks; and `docs/test-results.md` for the latest automated run.
 
 ## AI use disclosure
 

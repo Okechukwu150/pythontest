@@ -102,5 +102,64 @@ class PortalTests(unittest.TestCase):
         self.assertEqual(audit.status_code, 200)
         self.assertIn(b"login", audit.data)
 
+    def test_staff_can_archive_case_and_student_loses_access(self):
+        self.register()
+        self.login("student1", "StudentPassword123!")
+        self.submit_case()
+        self.client.post("/logout", data={"csrf_token":self.csrf()})
+
+        self.login("staff", "StaffPassword123!")
+        response = self.client.post("/cases/1/archive", data={"csrf_token":self.csrf()}, follow_redirects=True)
+        self.assertIn(b"Case archived", response.data)
+        with self.app.app_context():
+            from flask import g
+            g.db = __import__("sqlite3").connect(self.db)
+            self.assertEqual(g.db.execute("SELECT status FROM cases WHERE id=1").fetchone()[0], "Archived")
+            self.assertEqual(g.db.execute("SELECT action FROM audit WHERE target_id=1 ORDER BY id DESC LIMIT 1").fetchone()[0], "case_archived")
+            g.db.close()
+
+        self.client.post("/logout", data={"csrf_token":self.csrf()})
+        self.login("student1", "StudentPassword123!")
+        self.assertNotIn(b"Request #1", self.client.get("/dashboard").data)
+        self.assertEqual(self.client.get("/cases/1").status_code, 404)
+
+    def test_only_admin_can_delete_case(self):
+        self.register()
+        self.login("student1", "StudentPassword123!")
+        self.submit_case()
+        self.client.post("/logout", data={"csrf_token":self.csrf()})
+        self.login("staff", "StaffPassword123!")
+        response = self.client.post("/cases/1/delete", data={"csrf_token":self.csrf(),"confirm_delete":"DELETE"})
+        self.assertEqual(response.status_code, 403)
+        with self.app.app_context():
+            from flask import g
+            g.db = __import__("sqlite3").connect(self.db)
+            self.assertIsNotNone(g.db.execute("SELECT id FROM cases WHERE id=1").fetchone())
+            g.db.close()
+
+    def test_admin_delete_requires_confirmation_and_retains_audit_event(self):
+        self.register()
+        self.login("student1", "StudentPassword123!")
+        self.submit_case("A temporary case to verify deletion controls.")
+        self.client.post("/logout", data={"csrf_token":self.csrf()})
+        self.login("admin", "AdminPassword123!")
+
+        response = self.client.post("/cases/1/delete", data={"csrf_token":self.csrf(),"confirm_delete":"not-confirmed"}, follow_redirects=True)
+        self.assertIn(b"Type DELETE exactly", response.data)
+        with self.app.app_context():
+            from flask import g
+            g.db = __import__("sqlite3").connect(self.db)
+            self.assertIsNotNone(g.db.execute("SELECT id FROM cases WHERE id=1").fetchone())
+            g.db.close()
+
+        response = self.client.post("/cases/1/delete", data={"csrf_token":self.csrf(),"confirm_delete":"DELETE"}, follow_redirects=True)
+        self.assertIn(b"Case permanently deleted", response.data)
+        with self.app.app_context():
+            from flask import g
+            g.db = __import__("sqlite3").connect(self.db)
+            self.assertIsNone(g.db.execute("SELECT id FROM cases WHERE id=1").fetchone())
+            self.assertEqual(g.db.execute("SELECT action FROM audit WHERE target_id=1 ORDER BY id DESC LIMIT 1").fetchone()[0], "case_deleted")
+            g.db.close()
+
 if __name__ == "__main__":
     unittest.main()

@@ -13,7 +13,7 @@ Replace email and spreadsheets with a traceable service that lets students reque
 | B3 | Staff | View and update cases, assign a responsible staff member, change status, add internal notes | Staff workflow / role test |
 | B4 | Administrator | Provision staff/admin accounts, deactivate accounts, oversee cases | Admin-only user management |
 | B5 | Service | Retain timestamps and attributable audit events for accountability | Audit trail test |
-| B6 | Service | Preserve records for continuity and investigation | Close/archive status; no hard delete |
+| B6 | Service | Preserve records for continuity and investigation while supporting authorised disposal | Archive hides a case from the student; administrator-only permanent deletion requires confirmation and leaves a content-free audit event |
 
 ## Data classification
 
@@ -36,6 +36,7 @@ Replace email and spreadsheets with a traceable service that lets students reque
 - S6 (B5): record actor, action, target, and UTC timestamp; do not log sensitive text or credentials.
 - S7 (B6): transactionally update case and audit event; restrict DB and backup permissions; encrypted backups.
 - S8: minimise collection, establish retention/deletion policy, provide privacy notice, and restrict operational access. Legal basis, retention period, and data-subject processes require university approval before production.
+- S9 (B6): limit case archiving to authorised staff and permanent deletion to administrators; require CSRF protection and explicit confirmation; retain only the actor/action/target/time audit event after deletion.
 
 ## Architecture and trust boundaries
 
@@ -46,7 +47,7 @@ Browser (untrusted) → HTTPS reverse proxy (transport boundary) → Flask appli
 | Threat | Scenario / impact | Control and residual risk |
 |---|---|---|
 | Spoofing | Attacker guesses or reuses credentials | Scrypt, login throttling, secure sessions; phishing/MFA remain residual |
-| Tampering | Student changes another case or injects markup/SQL | Ownership checks, allow-lists, parameterized SQL, escaped templates, CSRF; privileged insider misuse remains |
+| Tampering | Student changes another case or injects markup/SQL; unauthorised user deletes a case | Ownership checks, allow-lists, parameterized SQL, escaped templates, CSRF, admin-only deletion with typed confirmation and audit; privileged insider misuse remains |
 | Repudiation | Staff disputes case change | Actor and action audit events with UTC time; local DB administrator could alter logs |
 | Information disclosure | Sensitive wellbeing/financial data leaks via UI, DB or logs | RBAC, student-safe projection, Fernet encryption, no sensitive audit payload; key compromise and memory exposure remain |
 | Denial of service | Repeated login/request traffic exhausts service | Login throttling, bounded inputs, deployment proxy limits; app-level rate limit is per-process and not distributed |

@@ -13,7 +13,7 @@ from flask import Flask, abort, flash, g, redirect, render_template, request, se
 from werkzeug.security import check_password_hash, generate_password_hash
 
 CATEGORIES = ("Academic", "Financial", "Wellbeing", "Disability", "Accommodation", "Other")
-STATUSES = ("New", "In Progress", "Awaiting Student", "Closed")
+STATUSES = ("New", "In Progress", "Awaiting Student", "Closed", "Archived")
 ROLES = ("student", "staff", "admin")
 
 SCHEMA = """
@@ -225,7 +225,7 @@ def create_app(test_config=None):
     def dashboard():
         db = connect_db()
         if g.user["role"] == "student":
-            rows = db.execute("SELECT * FROM cases WHERE student_id=? ORDER BY created_at DESC",(g.user["id"],)).fetchall()
+            rows = db.execute("SELECT * FROM cases WHERE student_id=? AND status!='Archived' ORDER BY created_at DESC",(g.user["id"],)).fetchall()
         elif g.user["role"] == "staff":
             rows = db.execute("SELECT * FROM cases WHERE assigned_to=? OR assigned_to IS NULL ORDER BY created_at DESC",(g.user["id"],)).fetchall()
         else:
@@ -259,6 +259,8 @@ def create_app(test_config=None):
             abort(404)
         if g.user["role"] == "student" and case["student_id"] != g.user["id"]:
             abort(404)
+        if g.user["role"] == "student" and case["status"] == "Archived":
+            abort(404)
         if g.user["role"] == "staff" and case["assigned_to"] not in (None,g.user["id"]):
             abort(404)
         return render_template("case_detail.html", case=case, description=decrypt(case["description_enc"]), notes=decrypt(case["notes_enc"]) if g.user["role"] in ("staff","admin") else "", staff=g.user["role"] in ("staff","admin"), statuses=STATUSES,
@@ -289,10 +291,46 @@ def create_app(test_config=None):
                 return redirect(url_for("case_detail",case_id=case_id))
         db.execute("UPDATE cases SET status=?,assigned_to=?,notes_enc=?,updated_at=? WHERE id=?",
                    (status,assigned,encrypt(notes),utcnow(),case_id))
-        audit("case_updated", "case", case_id)
+        action = "case_archived" if status == "Archived" and case["status"] != "Archived" else (
+            "case_restored" if case["status"] == "Archived" and status != "Archived" else "case_updated")
+        audit(action, "case", case_id)
         db.commit()
-        flash("Case updated.", "success")
+        flash("Case archived." if status == "Archived" else "Case updated.", "success")
         return redirect(url_for("case_detail",case_id=case_id))
+
+    @app.post("/cases/<int:case_id>/archive")
+    @roles_required("staff", "admin")
+    def archive_case(case_id):
+        db = connect_db()
+        case = db.execute("SELECT * FROM cases WHERE id=?", (case_id,)).fetchone()
+        if case is None:
+            abort(404)
+        if g.user["role"] == "staff" and case["assigned_to"] not in (None, g.user["id"]):
+            abort(404)
+        if case["status"] != "Archived":
+            db.execute("UPDATE cases SET status='Archived',updated_at=? WHERE id=?", (utcnow(), case_id))
+            audit("case_archived", "case", case_id)
+            db.commit()
+            flash("Case archived. The record remains available to authorised staff for audit and retention.", "success")
+        else:
+            flash("This case is already archived.", "success")
+        return redirect(url_for("case_detail", case_id=case_id))
+
+    @app.post("/cases/<int:case_id>/delete")
+    @roles_required("admin")
+    def delete_case(case_id):
+        db = connect_db()
+        case = db.execute("SELECT id FROM cases WHERE id=?", (case_id,)).fetchone()
+        if case is None:
+            abort(404)
+        if request.form.get("confirm_delete") != "DELETE":
+            flash("Type DELETE exactly to confirm permanent case removal.", "error")
+            return redirect(url_for("case_detail", case_id=case_id))
+        audit("case_deleted", "case", case_id)
+        db.execute("DELETE FROM cases WHERE id=?", (case_id,))
+        db.commit()
+        flash("Case permanently deleted. Its audit event is retained.", "success")
+        return redirect(url_for("dashboard"))
 
     @app.get("/admin/users")
     @roles_required("admin")

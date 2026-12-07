@@ -1,1 +1,77 @@
-{% extends 'base.html' %}{% block title %}Request #{{ case['id'] }}{% endblock %}{% block content %}<a class="back" href="{{ url_for('dashboard') }}">← Back to cases</a><section class="detail-head"><div><div class="eyebrow">SUPPORT REQUEST #{{ case['id'] }}</div><h1>{{ case['category'] }} support</h1><p class="muted">Submitted {{ case['created_at'][:10] }} · Updated {{ case['updated_at'][:10] }}</p></div><span class="status s-{{ case['status']|lower|replace(' ','-') }}">{{ case['status'] }}</span></section><div class="detail-grid"><article class="panel"><h2>Your message</h2><p class="message">{{ description }}</p>{% if staff %}<div class="divider"></div><h2>Student details</h2><p><strong>{{ case['student_name'] }}</strong><br>{{ case['student_username'] }} · {{ case['course'] or 'Course not provided' }}</p>{% endif %}<div class="divider"></div><h2>Next steps</h2><p class="muted">{% if case['status']=='Closed' %}This request is closed. Contact the service if you need further help.{% else %}The support team will review your request and update its progress here.{% endif %}</p></article><aside class="panel"><h2>Case progress</h2><div class="progress"><span class="progress-dot"></span><div><strong>{{ case['status'] }}</strong><small>Last updated {{ case['updated_at'][:10] }}</small></div></div><p class="muted">Assigned to<br><strong>{{ case['assignee_name'] or 'Support team' }}</strong></p>{% if staff %}<div class="divider"></div><h2>Staff notes</h2><p class="message notes">{{ notes or 'No internal notes.' }}</p><form method="post" action="{{ url_for('update_case',case_id=case['id']) }}" class="staff-form"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><label>Update status<select name="status">{% for status in statuses %}<option {% if status==case['status'] %}selected{% endif %}>{{ status }}</option>{% endfor %}</select></label><label>Internal notes<textarea name="notes" rows="4" maxlength="5000" placeholder="Visible to staff and administrators only">{{ notes }}</textarea></label>{% if current_user['role']=='admin' %}<label>Assign to<select name="assigned_to"><option value="">Unassigned</option>{% for person in staff_users %}<option value="{{ person['id'] }}" {% if person['id']==case['assigned_to'] %}selected{% endif %}>{{ person['full_name'] }}</option>{% endfor %}</select></label>{% endif %}<button class="primary">Save update</button></form>{% endif %}</aside></div>{% endblock %}
+{% extends 'base.html' %}
+{% block title %}Request #{{ case['id'] }}{% endblock %}
+{% block content %}
+<a class="back" href="{{ url_for('dashboard') }}">← Back to cases</a>
+<section class="detail-head">
+  <div>
+    <div class="eyebrow">SUPPORT REQUEST #{{ case['id'] }}</div>
+    <h1>{{ case['category'] }} support</h1>
+    <p class="muted">Submitted {{ case['created_at'][:10] }} · Updated {{ case['updated_at'][:10] }}</p>
+  </div>
+  <span class="status s-{{ case['status']|lower|replace(' ','-') }}">{{ case['status'] }}</span>
+</section>
+<div class="detail-grid">
+  <article class="panel">
+    <h2>Your message</h2>
+    <p class="message">{{ description }}</p>
+    {% if staff %}
+    <div class="divider"></div>
+    <h2>Student details</h2>
+    <p><strong>{{ case['student_name'] }}</strong><br>{{ case['student_username'] }} · {{ case['course'] or 'Course not provided' }}</p>
+    {% endif %}
+    <div class="divider"></div>
+    <h2>Next steps</h2>
+    <p class="muted">
+      {% if case['status']=='Archived' %}
+        This request is archived and retained for authorised staff audit and retention purposes.
+      {% elif case['status']=='Closed' %}
+        This request is closed. Contact the service if you need further help.
+      {% else %}
+        The support team will review your request and update its progress here.
+      {% endif %}
+    </p>
+  </article>
+  <aside class="panel">
+    <h2>Case progress</h2>
+    <div class="progress"><span class="progress-dot"></span><div><strong>{{ case['status'] }}</strong><small>Last updated {{ case['updated_at'][:10] }}</small></div></div>
+    <p class="muted">Assigned to<br><strong>{{ case['assignee_name'] or 'Support team' }}</strong></p>
+    {% if staff %}
+    <div class="divider"></div>
+    <h2>Staff notes</h2>
+    <p class="message notes">{{ notes or 'No internal notes.' }}</p>
+    <form method="post" action="{{ url_for('update_case',case_id=case['id']) }}" class="staff-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <label>Update status
+        <select name="status">{% for status in statuses %}<option {% if status==case['status'] %}selected{% endif %}>{{ status }}</option>{% endfor %}</select>
+      </label>
+      <label>Internal notes
+        <textarea name="notes" rows="4" maxlength="5000" placeholder="Visible to staff and administrators only">{{ notes }}</textarea>
+      </label>
+      {% if current_user['role']=='admin' %}
+      <label>Assign to
+        <select name="assigned_to"><option value="">Unassigned</option>{% for person in staff_users %}<option value="{{ person['id'] }}" {% if person['id']==case['assigned_to'] %}selected{% endif %}>{{ person['full_name'] }}</option>{% endfor %}</select>
+      </label>
+      {% endif %}
+      <button class="primary">Save update</button>
+    </form>
+    {% if case['status']!='Archived' %}
+    <form method="post" action="{{ url_for('archive_case',case_id=case['id']) }}" class="staff-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <p class="muted">Archive hides this request from the student while retaining it for authorised staff audit.</p>
+      <button class="smallbtn" type="submit">Archive case</button>
+    </form>
+    {% endif %}
+    {% if current_user['role']=='admin' %}
+    <form method="post" action="{{ url_for('delete_case',case_id=case['id']) }}" class="staff-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <p id="delete-warning" class="notice error">Permanent deletion removes the encrypted request and notes. The deletion audit event is retained.</p>
+      <label>Type DELETE to confirm
+        <input name="confirm_delete" required pattern="DELETE" autocomplete="off" aria-describedby="delete-warning">
+      </label>
+      <button class="danger" type="submit">Delete case permanently</button>
+    </form>
+    {% endif %}
+    {% endif %}
+  </aside>
+</div>
+{% endblock %}
